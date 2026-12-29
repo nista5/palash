@@ -1,32 +1,32 @@
-
 import requests
-import os
+from pathlib import Path
 
-PLAYLIST_URL = "https://palashbari-plex.pages.dev/playlist.m3u"
-OUTPUT_FILE = "playlist.m3u"
+SOURCE_URL = "https://palashbari-plex.pages.dev/playlist.m3u"
+OUTPUT_FILE = Path("playlist.m3u")
 
 def fetch_playlist():
-    try:
-        response = requests.get(
-            PLAYLIST_URL,
-            timeout=60,
-            headers={"User-Agent": "Mozilla/5.0"}
-        )
-        response.raise_for_status()
+    response = requests.get(
+        SOURCE_URL,
+        headers={"User-Agent": "Mozilla/5.0"},
+        timeout=120
+    )
+    response.raise_for_status()
 
-        content = response.content
+    content = response.content
 
-        if not content or b"#EXTM3U" not in content[:500]:
-            raise ValueError("Invalid M3U playlist")
+    # JSON হলে সেভ করবে না
+    if content.lstrip().startswith((b"{", b"[")):
+        raise ValueError("Source returned JSON, not M3U!")
 
-        with open(OUTPUT_FILE, "wb") as file:
-            file.write(content)
+    # M3U ফরম্যাট যাচাই
+    if b"#EXTM3U" not in content[:500]:
+        raise ValueError("Invalid M3U playlist!")
 
-        print("Playlist fetched successfully!")
+    OUTPUT_FILE.write_bytes(content)
 
-    except Exception as error:
-        print(f"Fetch failed: {error}")
-        raise
+    print("M3U playlist updated successfully!")
+    print(f"File size: {len(content)} bytes")
+
 
 if __name__ == "__main__":
     fetch_playlist()
