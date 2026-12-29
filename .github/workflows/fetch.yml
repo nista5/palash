@@ -1,17 +1,17 @@
-name: Fetch and Convert M3U to JSON
+name: Convert M3U to JSON
 
 on:
   schedule:
-    # প্রতি ৬ ঘণ্টায় একবার চালাবে (UTC সময়)
+    # প্রতি ৬ ঘণ্টায় একবার (UTC)
     - cron: '0 */6 * * *'
-  workflow_dispatch:  # ম্যানুয়ালি চালানোর অনুমতি
+  workflow_dispatch:  # ম্যানুয়ালি চালানোর জন্য
 
 jobs:
-  fetch-and-convert:
+  convert:
     runs-on: ubuntu-latest
 
     permissions:
-      contents: write  # JSON ফাইল কমিট ও পুশ করার জন্য প্রয়োজন
+      contents: write  # JSON কমিট ও পুশ করার জন্য
 
     steps:
       - name: Checkout repository
@@ -24,16 +24,8 @@ jobs:
         with:
           python-version: '3.11'
 
-      - name: Download M3U playlist
-        run: |
-          curl -L --fail --retry 3 --retry-delay 5 \
-            -H "User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36" \
-            -o playlist.m3u \
-            "https://palashbari-plex.pages.dev/playlist.m3u"
-
       - name: Convert M3U to JSON
-        run: |
-          python m3u_to_json.py
+        run: python m3u_to_json.py
 
       - name: Commit and push JSON
         uses: stefanzweifel/git-auto-commit-action@v5
