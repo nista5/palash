@@ -1,37 +1,44 @@
-
-name: Auto Fetch M3U Playlist
+name: Fetch and Convert M3U to JSON
 
 on:
-  workflow_dispatch:
   schedule:
-    - cron: "*/30 * * * *"
-
-permissions:
-  contents: write
+    # প্রতি ৬ ঘণ্টায় একবার চালাবে (UTC সময়)
+    - cron: '0 */6 * * *'
+  workflow_dispatch:  # ম্যানুয়ালি চালানোর অনুমতি
 
 jobs:
-  fetch:
+  fetch-and-convert:
     runs-on: ubuntu-latest
 
-    steps:
-      - name: Checkout Repository
-        uses: actions/checkout@v4
+    permissions:
+      contents: write  # JSON ফাইল কমিট ও পুশ করার জন্য প্রয়োজন
 
-      - name: Setup Python
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: true
+
+      - name: Set up Python
         uses: actions/setup-python@v5
         with:
-          python-version: "3.x"
+          python-version: '3.11'
 
-      - name: Install Requests
-        run: pip install requests
-
-      - name: Fetch Playlist
-        run: python fetch_playlist.py
-
-      - name: Commit Playlist
+      - name: Download M3U playlist
         run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add playlist.m3u
-          git diff --cached --quiet || git commit -m "Auto update playlist"
-          git push
+          curl -L --fail --retry 3 --retry-delay 5 \
+            -H "User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36" \
+            -o playlist.m3u \
+            "https://palashbari-plex.pages.dev/playlist.m3u"
+
+      - name: Convert M3U to JSON
+        run: |
+          python m3u_to_json.py
+
+      - name: Commit and push JSON
+        uses: stefanzweifel/git-auto-commit-action@v5
+        with:
+          commit_message: "Auto-update playlist JSON"
+          file_pattern: "playlist.json"
+          commit_user_name: "github-actions[bot]"
+          commit_user_email: "github-actions[bot]@users.noreply.github.com"
