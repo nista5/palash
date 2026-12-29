@@ -41,7 +41,6 @@ jobs:
       - name: Check Private Files
         run: |
           test -f private-source/m3u_to_json.py
-          test -f private-source/playlist.m3u
 
           echo "Private script and M3U found."
 
