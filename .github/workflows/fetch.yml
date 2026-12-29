@@ -1,36 +1,115 @@
+
 name: Convert M3U to JSON
 
 on:
   schedule:
-    # প্রতি ৬ ঘণ্টায় একবার (UTC)
+    # প্রতি ৬ ঘণ্টায় একবার
     - cron: '0 */6 * * *'
-  workflow_dispatch:  # ম্যানুয়ালি চালানোর জন্য
+
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: palash-playlist-sync
+  cancel-in-progress: false
 
 jobs:
   convert:
     runs-on: ubuntu-latest
-
-    permissions:
-      contents: write  # JSON কমিট ও পুশ করার জন্য
+    timeout-minutes: 5
 
     steps:
-      - name: Checkout repository
+      # 1. Checkout Private Repository
+      - name: Checkout Private Repository
         uses: actions/checkout@v4
         with:
+          repository: nista5/palash-private
+          token: ${{ secrets.PRIVATE_SYNC_TOKEN }}
+          path: private-source
           persist-credentials: true
+          fetch-depth: 0
 
+      # 2. Setup Python
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
           python-version: '3.11'
 
-      - name: Convert M3U to JSON
-        run: python m3u_to_json.py
+      # 3. Check Required Files
+      - name: Check Private Files
+        run: |
+          test -f private-source/m3u_to_json.py
+          test -f private-source/playlist.m3u
 
-      - name: Commit and push JSON
-        uses: stefanzweifel/git-auto-commit-action@v5
-        with:
-          commit_message: "Auto-update playlist JSON"
-          file_pattern: "playlist.json"
-          commit_user_name: "github-actions[bot]"
-          commit_user_email: "github-actions[bot]@users.noreply.github.com"
+          echo "Private script and M3U found."
+
+      # 4. Convert M3U to JSON
+      - name: Convert M3U to JSON
+        working-directory: private-source
+        run: |
+          python m3u_to_json.py
+
+      # 5. Validate JSON
+      - name: Validate playlist.json
+        working-directory: private-source
+        run: |
+          set -e
+
+          test -s playlist.json
+
+          python - <<'PY'
+          import json
+
+          with open("playlist.json", encoding="utf-8") as f:
+              data = json.load(f)
+
+          if not isinstance(data.get("channels"), list):
+              raise ValueError("Invalid channels format")
+
+          print("JSON validation successful")
+          print("Playlist:", data.get("playlist_name"))
+          print("Total channels:", len(data["channels"]))
+
+          multi = sum(
+              1 for c in data["channels"]
+              if len(c.get("tabs", [])) > 1
+          )
+
+          drm = sum(
+              1 for c in data["channels"]
+              if c.get("drmLicenseKey")
+          )
+
+          print("Multi-stream channels:", multi)
+          print("DRM channels:", drm)
+          PY
+
+      # 6. Git Configuration
+      - name: Git config
+        working-directory: private-source
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+      # 7. Commit & Push to Private Repository
+      - name: Commit Private JSON
+        working-directory: private-source
+        run: |
+          set -e
+
+          git add playlist.json
+
+          if git diff --cached --quiet; then
+            echo "No changes to playlist.json"
+            exit 0
+          fi
+
+          git commit -m "Auto-update playlist JSON"
+
+          git pull --rebase origin main
+
+          git push origin HEAD:main
+
+          echo "Private playlist.json updated successfully."
